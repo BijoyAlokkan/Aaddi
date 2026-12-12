@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>YouTube Video Player</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #181b22;
+      --surface-elevated: #222731;
+      --border: #2e3440;
+      --ink: #f3f4f6;
+      --muted: #9ca3af;
+      --brand: #ef4444;
+      --brand-hover: #dc2626;
+      --brand-active: #b91c1c;
+      --brand-ink: #ffffff;
+      --accent: #f87171;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-6: 24px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      user-select: none;
+    }
+
+    /* Main landscape full-screen shell matching the wireframe */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      width: 100%;
+      height: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: var(--space-4) var(--space-6);
+      gap: var(--space-3);
+    }
+
+    /* Video viewport area */
+    .video-stage {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 0;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-stage iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #000000;
+    }
+
+    .stage-message {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: var(--space-6);
+      max-width: 460px;
+      gap: var(--space-2);
+    }
+
+    .stage-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: var(--space-2);
+    }
+
+    .stage-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .stage-subtitle {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .stage-subtitle.error {
+      color: var(--accent);
+    }
+
+    /* Bottom controls bar matching wireframe: Previous & Next centered, Upload on right */
+    .controls-bar {
+      flex: 0 0 auto;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: var(--space-4);
+      width: 100%;
+      min-height: 54px;
+    }
+
+    .nav-group {
+      grid-column: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-6);
+    }
+
+    .upload-group {
+      grid-column: 3;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: var(--radius-md);
+      border: 2px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #2c323f;
+      border-color: #434c5e;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    /* Arrow buttons styled clearly like the wireframe arrows */
+    .btn-nav {
+      min-width: 96px;
+      height: 48px;
+      padding: 0 var(--space-4);
+    }
+
+    .btn-nav svg {
+      width: 28px;
+      height: 28px;
+      stroke: currentColor;
+      stroke-width: 2.25;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Upload button */
+    .btn-upload {
+      min-width: 124px;
+      height: 48px;
+      padding: 0 var(--space-6);
+      background: var(--brand);
+      border-color: var(--brand);
+      color: var(--brand-ink);
+    }
+
+    .btn-upload:hover:not(:disabled) {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+    }
+
+    .btn-upload:active:not(:disabled) {
+      background: var(--brand-active);
+      border-color: var(--brand-active);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Compact adjustments for short landscape mobile screens */
+    @media (max-height: 480px) {
+      .app-shell {
+        padding: var(--space-2) var(--space-4);
+        gap: var(--space-2);
+      }
+      .controls-bar {
+        min-height: 44px;
+      }
+      .btn-nav,
+      .btn-upload {
+        height: 42px;
+      }
+    }
+
+    /* Responsive layout when held upright on narrow screens */
+    @media (max-width: 560px) {
+      .app-shell {
+        padding: var(--space-3);
+      }
+      .controls-bar {
+        grid-template-columns: 1fr auto;
+      }
+      .nav-group {
+        grid-column: 1;
+        justify-content: flex-start;
+        gap: var(--space-3);
+      }
+      .upload-group {
+        grid-column: 2;
+      }
+      .btn-nav {
+        min-width: 76px;
+      }
+      .btn-upload {
+        min-width: 108px;
+        padding: 0 var(--space-4);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <section class="video-stage" id="videoStage" aria-live="polite">
+      <div class="stage-message" id="stageMessage">
+        <div class="stage-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.94C17.92 4.8 12 4.8 12 4.8s-5.92 0-7.64.45a2.75 2.75 0 0 0-1.94 1.94C2 8.91 2 12 2 12s0 3.09.42 4.81a2.75 2.75 0 0 0 1.94 1.94c1.72.45 7.64.45 7.64.45s5.92 0 7.64-.45a2.75 2.75 0 0 0 1.94-1.94C22 15.09 22 12 22 12s0-3.09-.42-4.81zM10 15.15V8.85L15.5 12 10 15.15z"/>
+          </svg>
+        </div>
+        <h1 class="stage-title" id="stageTitle">Youtube Videos</h1>
+        <p class="stage-subtitle" id="stageSubtitle">Upload an Excel file (.xlsx, .xls, or .csv) containing YouTube video links to start playing.</p>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Video playlist controls">
+      <div class="nav-group">
+        <button type="button" class="btn btn-nav" id="prevBtn" aria-label="Previous video" title="Previous video" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M11 5l-7 7 7 7v-4h9v-6h-9V5z"/>
+          </svg>
+        </button>
+
+        <button type="button" class="btn btn-nav" id="nextBtn" aria-label="Next video" title="Next video" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M13 5l7 7-7 7v-4H4v-6h9V5z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="upload-group">
+        <input
+          type="file"
+          id="excelInput"
+          class="sr-only"
+          accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+        >
+        <button type="button" class="btn btn-upload" id="uploadBtn">
+          Upload
+        </button>
+      </div>
+    </nav>
+  </main>
+
+  <script>
+    (function () {
+      const videoStage = document.getElementById('videoStage');
+      const stageMessage = document.getElementById('stageMessage');
+      const stageTitle = document.getElementById('stageTitle');
+      const stageSubtitle = document.getElementById('stageSubtitle');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const uploadBtn = document.getElementById('uploadBtn');
+      const excelInput = document.getElementById('excelInput');
+
+      let playlist = [];
+      let currentIndex = -1;
+      let playerFrame = null;
+
+      // Attempt landscape fullscreen lock when running as a mobile app
+      function tryEnterLandscapeFullscreen() {
+        try {
+          const docEl = document.documentElement;
+          if (!document.fullscreenElement && docEl.requestFullscreen) {
+            docEl.requestFullscreen().then(function () {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(function () {});
+              }
+            }).catch(function () {});
+          }
+        } catch (e) {
+          // Ignore in restricted environments
+        }
+      }
+
+      // Extract a clean 11-character YouTube video ID from any cell string or URL
+      function extractYouTubeIdsFromText(rawText) {
+        if (!rawText || typeof rawText !== 'string') return [];
+        const text = rawText.trim();
+        if (!text) return [];
+
+        const foundIds = [];
+
+        // Match full or partial YouTube URLs inside a cell
+        const urlRegex = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^"\s<>]*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/gi;
+        let match;
+        while ((match = urlRegex.exec(text)) !== null) {
+          if (match[1]) {
+            foundIds.push(match[1]);
+          }
+        }
+
+        return foundIds;
+      }
+
+      // Parse cells using SheetJS when available
+      function parseWithSheetJS(arrayBuffer) {
+        if (typeof XLSX === 'undefined') return null;
+        const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+        const videoIds = [];
+
+        workbook.SheetNames.forEach(function (sheetName) {
+          const sheet = workbook.Sheets[sheetName];
+          if (!sheet) return;
+
+          // Check hyperlinks as well as cell values
+          Object.keys(sheet).forEach(function (cellKey) {
+            if (cellKey[0] === '!') return;
+            const cell = sheet[cellKey];
+            if (!cell) return;
+
+            const candidates = [];
+            if (cell.v != null) candidates.push(String(cell.v));
+            if (cell.w != null) candidates.push(String(cell.w));
+            if (cell.l && cell.l.Target) candidates.push(String(cell.l.Target));
+
+            for (let i = 0; i < candidates.length; i++) {
+              const ids = extractYouTubeIdsFromText(candidates[i]);
+              if (ids.length > 0) {
+                ids.forEach(function (id) {
+                  videoIds.push(id);
+                });
+                break;
+              }
+            }
+          });
+        });
+
+        return videoIds;
+      }
+
+      // Built-in fallback parser for CSV/text or raw XML/ZIP scan if CDN is offline
+      async function parseFallback(file, arrayBuffer) {
+        const textDecoder = new TextDecoder('utf-8', { fatal: false });
+        const rawString = textDecoder.decode(arrayBuffer);
+        const ids = extractYouTubeIdsFromText(rawString);
+        if (ids.length > 0) return ids;
+
+        // If it's a ZIP-based .xlsx and DecompressionStream is supported, decompress XML entries
+        if (typeof DecompressionStream !== 'undefined') {
+          try {
+            const bytes = new Uint8Array(arrayBuffer);
+            const extractedTexts = await inflateZipEntries(bytes);
+            const zipIds = [];
+            extractedTexts.forEach(function (xmlText) {
+              const found = extractYouTubeIdsFromText(xmlText);
+              found.forEach(function (id) {
+                zipIds.push(id);
+              });
+            });
+            return zipIds;
+          } catch (e) {
+            return [];
+          }
+        }
+        return [];
+      }
+
+      // Minimal ZIP local-file-header reader for .xlsx fallback when offline
+      async function inflateZipEntries(bytes) {
+        const results = [];
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let offset = 0;
+
+        while (offset + 30 <= bytes.length) {
+          const sig = view.getUint32(offset, true);
+          if (sig !== 0x04034b50) {
+            offset++;
+            continue;
+          }
+          const compression = view.getUint16(offset + 8, true);
+          const compressedSize = view.getUint32(offset + 18, true);
+          const fileNameLen = view.getUint16(offset + 26, true);
+          const extraLen = view.getUint16(offset + 28, true);
+          const dataStart = offset + 30 + fileNameLen + extraLen;
+          const dataEnd = dataStart + compressedSize;
+
+          if (dataEnd > bytes.length) break;
+
+          const nameBytes = bytes.subarray(offset + 30, offset + 30 + fileNameLen);
+          const name = new TextDecoder().decode(nameBytes);
+
+          if (name.endsWith('.xml') || name.endsWith('.rels')) {
+            const slice = bytes.subarray(dataStart, dataEnd);
+            if (compression === 0) {
+              results.push(new TextDecoder().decode(slice));
+            } else if (compression === 8 && compressedSize > 0) {
+              try {
+                const ds = new DecompressionStream('deflate-raw');
+                const writer = ds.writable.getWriter();
+                writer.write(slice);
+                writer.close();
+                const resp = new Response(ds.readable);
+                const text = await resp.text();
+                results.push(text);
+              } catch (err) {
+                // Skip unreadable entry
+              }
+            }
+          }
+          offset = dataEnd > offset ? dataEnd : offset + 1;
+        }
+        return results;
+      }
+
+      function showMessage(title, subtitle, isError) {
+        if (playerFrame && playerFrame.parentNode) {
+          playerFrame.parentNode.removeChild(playerFrame);
+          playerFrame = null;
+        }
+        stageTitle.textContent = title;
+        stageSubtitle.textContent = subtitle;
+        if (isError) {
+          stageSubtitle.classList.add('error');
+        } else {
+          stageSubtitle.classList.remove('error');
+        }
+        if (!stageMessage.parentNode) {
+          videoStage.appendChild(stageMessage);
+        }
+      }
+
+      function updateNavButtons() {
+        prevBtn.disabled = playlist.length === 0 || currentIndex <= 0;
+        nextBtn.disabled = playlist.length === 0 || currentIndex >= playlist.length - 1;
+      }
+
+      function loadCurrentVideo() {
+        if (currentIndex < 0 || currentIndex >= playlist.length) {
+          updateNavButtons();
+          return;
+        }
+
+        const videoId = playlist[currentIndex];
+        if (stageMessage.parentNode) {
+          stageMessage.parentNode.removeChild(stageMessage);
+        }
+
+        if (!playerFrame) {
+          playerFrame = document.createElement('iframe');
+          playerFrame.setAttribute(
+            'allow',
+            'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen'
+          );
+          playerFrame.setAttribute('allowfullscreen', '');
+          playerFrame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          playerFrame.setAttribute('title', 'YouTube video player');
+          videoStage.appendChild(playerFrame);
+        }
+
+        const originParam = (window.location.origin && window.location.origin !== 'null')
+          ? '&origin=' + encodeURIComponent(window.location.origin)
+          : '';
+
+        playerFrame.src =
+          'https://www.youtube.com/embed/' +
+          encodeURIComponent(videoId) +
+          '?autoplay=1&rel=0&playsinline=1' +
+          originParam;
+
+        updateNavButtons();
+      }
+
+      uploadBtn.addEventListener('click', function () {
+        excelInput.value = '';
+        excelInput.click();
+      });
+
+      excelInput.addEventListener('change', async function (event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          let extractedIds = null;
+
+          try {
+            extractedIds = parseWithSheetJS(arrayBuffer);
+          } catch (sheetErr) {
+            extractedIds = null;
+          }
+
+          if (!extractedIds || extractedIds.length === 0) {
+            extractedIds = await parseFallback(file, arrayBuffer);
+          }
+
+          if (!extractedIds || extractedIds.length === 0) {
+            playlist = [];
+            currentIndex = -1;
+            updateNavButtons();
+            showMessage(
+              'No YouTube Links Found',
+              'Could not find any valid YouTube video links in "' + file.name + '". Please upload an Excel file with full YouTube URLs.',
+              true
+            );
+            return;
+          }
+
+          playlist = extractedIds;
+          currentIndex = 0;
+          tryEnterLandscapeFullscreen();
+          loadCurrentVideo();
+        } catch (err) {
+          playlist = [];
+          currentIndex = -1;
+          updateNavButtons();
+          showMessage(
+            'Unable to Read File',
+            'Please upload a valid Excel (.xlsx, .xls) or CSV file containing YouTube video links.',
+            true
+          );
+        }
+      });
+
+      prevBtn.addEventListener('click', function () {
+        if (currentIndex > 0) {
+          currentIndex--;
+          tryEnterLandscapeFullscreen();
+          loadCurrentVideo();
+        }
+      });
+
+      nextBtn.addEventListener('click', function () {
+        if (currentIndex < playlist.length - 1) {
+          currentIndex++;
+          tryEnterLandscapeFullscreen();
+          loadCurrentVideo();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
